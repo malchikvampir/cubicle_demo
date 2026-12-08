@@ -78,12 +78,20 @@ const turnLayer = (cubeState, axis, layer, angle) => {
   });
 };
 
+const isCubeSolved = (cubeState) =>
+  Object.values(FACE_INDICES).every((faceIndex) => {
+    const stickers = cubeState.map(({ colors }) => colors[faceIndex]).filter((color) => color !== "gray");
+    return stickers.length === 9 && stickers.every((color) => color === stickers[0]);
+  });
+
 export default function App() {
   const groupRef = useRef();
   const cubeRefs = useRef([]);
   const [cubeState, setCubeState] = useState(createCubeState);
+  const [hasScrambled, setHasScrambled] = useState(false);
   const isAnimating = useRef(false);
   const [rotationInProgress, setRotationInProgress] = useState(false);
+  const hasWon = hasScrambled && !rotationInProgress && isCubeSolved(cubeState);
 
   const releaseRotation = () => {
     isAnimating.current = false;
@@ -133,25 +141,35 @@ export default function App() {
     if (isAnimating.current) return;
 
     let previousAxis;
-    const moves = Array.from({ length: SCRAMBLE_MOVES }, () => {
+    const nextMove = () => {
       const availableAxes = AXES.filter((axis) => axis !== previousAxis);
       const axis = availableAxes[Math.floor(Math.random() * availableAxes.length)];
       const layer = Math.random() < 0.5 ? -1 : 1;
       const angle = Math.random() < 0.5 ? -Math.PI / 2 : Math.PI / 2;
       previousAxis = axis;
       return { axis, layer, angle };
-    });
+    };
 
-    setCubeState((prev) =>
-      moves.reduce((state, { axis, layer, angle }) => turnLayer(state, axis, layer, angle), prev)
-    );
+    const moves = Array.from({ length: SCRAMBLE_MOVES - 1 }, nextMove);
+    const lastMove = nextMove();
+    setCubeState((prev) => {
+      const beforeLastMove = moves.reduce(
+        (state, { axis, layer, angle }) => turnLayer(state, axis, layer, angle),
+        prev
+      );
+      const { axis, layer, angle } = lastMove;
+      const scrambled = turnLayer(beforeLastMove, axis, layer, angle);
+      return isCubeSolved(scrambled) ? turnLayer(beforeLastMove, axis, layer, -angle) : scrambled;
+    });
+    setHasScrambled(true);
   };
 
   return (
     <div style={{ height: "100vh", width: "100vw", background: "#111" }}>
       <header className="cube-header">
-        <h1>Rubik's Cube with Controllers</h1>
+        <h1>Rubik's Cube</h1>
         <button type="button" onClick={scramble} disabled={rotationInProgress}>Scramble</button>
+        <p className="cube-result" role="status">{hasWon ? "You won!" : ""}</p>
       </header>
 
       <Canvas camera={{ position: [6, 6, 6], fov: 50 }}>

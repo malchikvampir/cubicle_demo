@@ -45,3 +45,9 @@ code {
   cursor: default;
   opacity: 0.5;
 }
+
+.cube-result {
+  margin: 12px 0 0;
+  color: #b6f39c;
+  font-weight: 700;
+}
