@@ -9,6 +9,7 @@ An interactive 3D Rubik's Cube built with React, Three.js, React Three Fiber, an
 - Drag to orbit around the cube.
 - Scroll to zoom.
 - Click a trapezoid along a face edge to turn its corresponding layer by 90 degrees.
+- Click **Scramble** to apply 20 random face turns instantly.
 
 ## Run locally
 

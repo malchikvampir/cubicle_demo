@@ -7,6 +7,8 @@ import CubeletWithControllers from "./CubeletWithControllers";
 
 const FACE_INDICES = { XPOS: 0, XNEG: 1, YPOS: 2, YNEG: 3, ZPOS: 4, ZNEG: 5 };
 const FACE_COLORS = ["white", "yellow", "blue", "lightgreen", "red", "orange"];
+const AXES = ["x", "y", "z"];
+const SCRAMBLE_MOVES = 20;
 
 const createCubeState = () => {
   const arr = [];
@@ -58,10 +60,28 @@ const rotateColors = (c, axis, angle) => {
   return newColors;
 };
 
+const turnLayer = (cubeState, axis, layer, angle) => {
+  const axisIndex = AXES.indexOf(axis);
+  const sin = Math.round(Math.sin(angle));
+  const cos = Math.round(Math.cos(angle));
+
+  return cubeState.map((cubelet) => {
+    if (cubelet.logicalPos[axisIndex] !== layer) return cubelet;
+
+    const [x, y, z] = cubelet.logicalPos;
+    let logicalPos = cubelet.logicalPos;
+    if (axis === "x") logicalPos = [x, cos * y - sin * z, sin * y + cos * z];
+    if (axis === "y") logicalPos = [cos * x + sin * z, y, -sin * x + cos * z];
+    if (axis === "z") logicalPos = [cos * x - sin * y, sin * x + cos * y, z];
+
+    return { ...cubelet, logicalPos, colors: rotateColors(cubelet, axis, angle) };
+  });
+};
+
 export default function App() {
   const groupRef = useRef();
   const cubeRefs = useRef([]);
-  const [cubeState, setCubeState] = useState(createCubeState());
+  const [cubeState, setCubeState] = useState(createCubeState);
   const isAnimating = useRef(false);
   const [rotationInProgress, setRotationInProgress] = useState(false);
 
@@ -75,14 +95,9 @@ export default function App() {
     isAnimating.current = true;
     setRotationInProgress(true);
 
+    const axisIndex = AXES.indexOf(axis);
     const selectedCubes = cubeState
-      .filter((c) => {
-        const [x, y, z] = c.logicalPos;
-        if (axis === "x") return x === layer;
-        if (axis === "y") return y === layer;
-        if (axis === "z") return z === layer;
-        return null;
-      })
+      .filter((c) => c.logicalPos[axisIndex] === layer)
       .map((c) => cubeRefs.current[c.index]);
 
     const tempGroup = new Group();
@@ -98,35 +113,7 @@ export default function App() {
           selectedCubes.forEach((c) => groupRef.current.add(c));
           groupRef.current.remove(tempGroup);
 
-          setCubeState((prev) =>
-            prev.map((c) => {
-              if (!selectedCubes.includes(cubeRefs.current[c.index])) return c;
-
-              let [x, y, z] = c.logicalPos;
-              const s = Math.round(Math.sin(angle));
-              const cA = Math.round(Math.cos(angle));
-              let newLogical = [x, y, z];
-
-              if (axis === "x") newLogical = [x, cA * y - s * z, s * y + cA * z];
-              if (axis === "y") newLogical = [cA * x + s * z, y, -s * x + cA * z];
-              if (axis === "z") newLogical = [cA * x - s * y, s * x + cA * y, z];
-
-              const newColors = rotateColors(c, axis, angle);
-              const [lx, ly, lz] = newLogical.map(Math.round);
-
-              const visualColors = newColors.map((color, i) => {
-                if (i === FACE_INDICES.XPOS && lx !== 1) return "gray";
-                if (i === FACE_INDICES.XNEG && lx !== -1) return "gray";
-                if (i === FACE_INDICES.YPOS && ly !== 1) return "gray";
-                if (i === FACE_INDICES.YNEG && ly !== -1) return "gray";
-                if (i === FACE_INDICES.ZPOS && lz !== 1) return "gray";
-                if (i === FACE_INDICES.ZNEG && lz !== -1) return "gray";
-                return color;
-              });
-
-              return { ...c, logicalPos: newLogical, colors: visualColors };
-            })
-          );
+          setCubeState((prev) => turnLayer(prev, axis, layer, angle));
         } finally {
           releaseRotation();
         }
@@ -142,11 +129,30 @@ export default function App() {
     });
   };
 
+  const scramble = () => {
+    if (isAnimating.current) return;
+
+    let previousAxis;
+    const moves = Array.from({ length: SCRAMBLE_MOVES }, () => {
+      const availableAxes = AXES.filter((axis) => axis !== previousAxis);
+      const axis = availableAxes[Math.floor(Math.random() * availableAxes.length)];
+      const layer = Math.random() < 0.5 ? -1 : 1;
+      const angle = Math.random() < 0.5 ? -Math.PI / 2 : Math.PI / 2;
+      previousAxis = axis;
+      return { axis, layer, angle };
+    });
+
+    setCubeState((prev) =>
+      moves.reduce((state, { axis, layer, angle }) => turnLayer(state, axis, layer, angle), prev)
+    );
+  };
+
   return (
     <div style={{ height: "100vh", width: "100vw", background: "#111" }}>
-      <div style={{ position: "absolute", top: 20, left: 20, color: "#fff", fontSize: 20, fontWeight: "bold", zIndex: 1 }}>
-        Rubik's Cube with Controllers
-      </div>
+      <header className="cube-header">
+        <h1>Rubik's Cube with Controllers</h1>
+        <button type="button" onClick={scramble} disabled={rotationInProgress}>Scramble</button>
+      </header>
 
       <Canvas camera={{ position: [6, 6, 6], fov: 50 }}>
         <ambientLight intensity={0.6} />
